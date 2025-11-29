@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>OrchAssTra Stage</title>
+    
+    <meta http-equiv="Content-Security-Policy" 
+          content="default-src 'self'; 
+                   script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; 
+                   worker-src 'self' blob:; 
+                   style-src 'self' 'unsafe-inline'; 
+                   img-src 'self' data: https://via.placeholder.com; 
+                   media-src 'self' blob:; 
+                   connect-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net;">
+
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍑</text></svg>">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#000000">
+
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body { 
+            font-family: monospace; 
+            background: #111; 
+            color: #0f0; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: space-between; 
+            height: 100dvh; /* Dynamic Height */
+            margin: 0;
+            padding: 10px;
+            padding-bottom: calc(env(safe-area-inset-bottom) + 20px);
+            overflow: hidden; 
+        }
+
+        /* --- SHARED WIDTH --- */
+        .layout-width {
+            width: min(100%, 50vh);
+        }
+
+        /* --- HEADER --- */
+        .header-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            flex-shrink: 0; 
+            min-height: 50px;
+        }
+
+        #status { font-size: 0.8rem; color: #666; flex-grow: 1; text-align: left; }
+
+        .system-btn { 
+            padding: 10px 20px; 
+            font-size: 0.9rem; 
+            cursor: pointer; 
+            border: none; 
+            font-family: monospace; 
+            font-weight: bold;
+            border-radius: 6px;
+            width: auto; 
+        }
+
+        #start-btn { background: #0f0; color: #000; }
+        #start-btn:disabled { background: #555; color: #888; }
+        #stop-btn { background: #f00; color: #fff; display: none; }
+
+        /* --- THE STAGE --- */
+        #stage {
+            position: relative;
+            aspect-ratio: 1 / 1; 
+            background: #000; 
+            border: 2px solid #333;
+            overflow: hidden;
+            flex-shrink: 1; 
+            box-shadow: 0 0 20px #000;
+            margin: auto 0;
+        }
+
+        .layer {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;  
+            height: 100%;
+            object-fit: contain; 
+            object-position: top left; 
+            opacity: 0;   
+            transition: opacity 0.2s ease-in-out; 
+            pointer-events: none; 
+            z-index: 10;
+        }
+
+        .layer.active { opacity: 1; }
+
+        /* --- RESPONSIVE POSITIONS --- */
+        #layer-stem1 { top: 0; left: 0; }
+        #layer-stem2 { top: 8%; left: -25%; }
+        #layer-stem3 { top: 8%; left: 25%; }
+        #layer-stem5 { top: 25%; left: 0; }
+        #layer-stem4 { top: -50%; left: 0; transform: scaleY(-1); z-index: 1; }
+        #layer-stem6 { top: 50%; left: 0; }
+
+        @keyframes rainbow { 
+            0% { background: #330000; } 50% { background: #000033; } 100% { background: #330033; }
+        }
+        body.party-mode { animation: rainbow 0.2s infinite alternate; }
+
+        /* --- BOTTOM CONTROLS --- */
+        .controls-wrapper {
+            flex-shrink: 0; 
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end; 
+        }
+        
+        .visual-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .track-button {
+            aspect-ratio: 1 / 1; 
+            border: 2px solid #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            background: #222;
+            border-radius: 6px;
+            user-select: none; 
+            cursor: pointer;
+            color: #666;
+            font-size: 0.8rem;
+            -webkit-user-select: none;
+        }
+
+        .track-button.active {
+            border-color: #fff;
+            background: #333;
+            color: #fff;
+            box-shadow: 0 0 10px #0f0;
+        }
+
+        @media (max-height: 700px) {
+            .track-button { font-size: 0.7rem; }
+        }
+    </style>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/webmidi@3.1.6/dist/iife/webmidi.iife.js"></script>
+</head>
+<body>
+
+    <div class="header-controls layout-width">
+        <div id="status">Loading Assets...</div>
+        <button id="start-btn" class="system-btn" disabled>START 🍑</button>
+        <button id="stop-btn" class="system-btn">STOP</button>
+    </div>
+
+    <div id="stage" class="layout-width">
+        <div id="party-zone"></div>
+        <img src="assets/stem1_anim.webp" id="layer-stem1" class="layer">
+        <img src="assets/stem2_anim.webp" id="layer-stem2" class="layer">
+        <img src="assets/stem3_anim.webp" id="layer-stem3" class="layer">
+        <img src="assets/stem4_anim.webp" id="layer-stem4" class="layer">
+        <img src="assets/stem5_anim.webp" id="layer-stem5" class="layer">
+        <img src="assets/stem6_anim.webp" id="layer-stem6" class="layer">
+    </div>
+
+    <div class="controls-wrapper layout-width">
+        <div class="visual-container">
+            <div id="btn-stem1" class="track-button" data-id="stem1"><span>STEM 1<br>Dumb Girl</span></div>
+            <div id="btn-stem2" class="track-button" data-id="stem2"><span>STEM 2<br>Chords</span></div>
+            <div id="btn-stem3" class="track-button" data-id="stem3"><span>STEM 3<br>Lead</span></div>
+            <div id="btn-stem4" class="track-button" data-id="stem4"><span>STEM 4<br>Bass</span></div>
+            <div id="btn-stem5" class="track-button" data-id="stem5"><span>STEM 5<br>Percussion</span></div>
+            <div id="btn-stem6" class="track-button" data-id="stem6"><span>STEM 6<br>Drums</span></div>
+        </div>
+    </div>
+
+    <script>
+        const BPM = 107;
+        const TRACK_CONFIG = [
+            { id: "stem1", note: 60, key: "a", btnId: "btn-stem1", layerId: "layer-stem1" },
+            { id: "stem2", note: 61, key: "s", btnId: "btn-stem2", layerId: "layer-stem2" },
+            { id: "stem3", note: 62, key: "d", btnId: "btn-stem3", layerId: "layer-stem3" },
+            { id: "stem4", note: 63, key: "f", btnId: "btn-stem4", layerId: "layer-stem4" },
+            { id: "stem5", note: 64, key: "g", btnId: "btn-stem5", layerId: "layer-stem5" },
+            { id: "stem6", note: 65, key: "h", btnId: "btn-stem6", layerId: "layer-stem6" }
+        ];
+
+        const activeStems = new Set();
+        let isSpacebarDown = false;
+
+        const players = new Tone.Players({
+            doug:  "assets/doug.wav",
+            stem1: "assets/stem1.wav",
+            stem2: "assets/stem2.wav",
+            stem3: "assets/stem3.wav",
+            stem4: "assets/stem4.wav",
+            stem5: "assets/stem5.wav",
+            stem6: "assets/stem6.wav",
+            secret: "assets/secret.wav" 
+        }).toDestination();
+
+        const doug = players.player("doug");
+        doug.loop = true;
+        doug.sync().start(0);
+        doug.volume.value = 0; 
+
+        const secret = players.player("secret");
+        secret.loop = true;
+        secret.sync().start(0);
+        secret.volume.value = -Infinity;
+
+        TRACK_CONFIG.forEach(track => {
+            const player = players.player(track.id);
+            player.loop = true;
+            player.sync().start(0);
+            player.volume.value = -Infinity;
+        });
+
+        Tone.Transport.bpm.value = BPM;
+
+        Tone.loaded().then(() => {
+            const btn = document.getElementById("start-btn");
+            btn.innerText = "START 🍑";
+            btn.disabled = false;
+            document.getElementById("status").innerText = "Ready to Play";
+        });
+
+        function toggleStem(trackId, isActive) {
+            const config = TRACK_CONFIG.find(t => t.id === trackId);
+            if (!config) return;
+
+            const player = players.player(trackId);
+            const btn = document.getElementById(config.btnId);
+            const layer = document.getElementById(config.layerId);
+            
+            if (isActive) {
+                player.volume.rampTo(0, 0.05); 
+                if (btn) btn.classList.add("active");
+                if (layer) layer.classList.add("active");
+                activeStems.add(trackId);
+            } else {
+                player.volume.rampTo(-Infinity, 0.1); 
+                if (btn) btn.classList.remove("active");
+                if (layer) layer.classList.remove("active");
+                activeStems.delete(trackId);
+            }
+            checkSecret();
+        }
+
+        function setSecretState(isActive) {
+            const now = Tone.now(); 
+            if (isActive) {
+                if (secret.volume.value < -90) { 
+                    secret.volume.cancelScheduledValues(now);
+                    secret.volume.setValueAtTime(-100, now);
+                    secret.volume.linearRampToValueAtTime(-30, now + 0.2); 
+                    secret.volume.linearRampToValueAtTime(-6, now + 3);   
+                    secret.volume.linearRampToValueAtTime(0, now + 7);    
+                    document.body.classList.add("party-mode");
+                }
+            } else {
+                secret.volume.cancelScheduledValues(now);
+                secret.volume.setValueAtTime(secret.volume.value, now);
+                secret.volume.linearRampToValueAtTime(-100, now + 0.5);
+                document.body.classList.remove("party-mode");
+            }
+        }
+
+        function checkSecret() {
+            if (activeStems.size === 6 || isSpacebarDown) setSecretState(true);
+            else setSecretState(false);
+        }
+
+        document.getElementById("start-btn").addEventListener("click", async () => {
+            await Tone.start();
+            Tone.Transport.start();
+            document.getElementById("start-btn").style.display = "none";
+            document.getElementById("stop-btn").style.display = "block";
+            document.getElementById("status").innerText = "Playing...";
+            if (!WebMidi.enabled) WebMidi.enable({ sysex: false }).then(onMidiEnabled);
+        });
+
+        document.getElementById("stop-btn").addEventListener("click", () => {
+            Tone.Transport.stop();
+            document.getElementById("start-btn").style.display = "block";
+            document.getElementById("stop-btn").style.display = "none";
+            document.getElementById("status").innerText = "Stopped.";
+        });
+
+        function onMidiEnabled() {
+            if (WebMidi.inputs.length > 0) {
+                WebMidi.inputs[0].addListener("noteon", e => {
+                    const track = TRACK_CONFIG.find(t => t.note === e.note.number);
+                    if (track) toggleStem(track.id, true);
+                });
+                WebMidi.inputs[0].addListener("noteoff", e => {
+                    const track = TRACK_CONFIG.find(t => t.note === e.note.number);
+                    if (track) toggleStem(track.id, false);
+                });
+            }
+        }
+
+        window.addEventListener("keydown", (e) => {
+            if (e.repeat) return; 
+            
+            // DEMO MODE (Spacebar)
+            if (e.code === "Space") { 
+                isSpacebarDown = true; 
+                checkSecret(); 
+                TRACK_CONFIG.forEach(t => {
+                    document.getElementById(t.layerId).classList.add('active');
+                    document.getElementById(t.btnId).classList.add('active');
+                });
+                return; 
+            } 
+
+            const track = TRACK_CONFIG.find(t => t.key === e.key);
+            if (track) toggleStem(track.id, true);
+        });
+
+        window.addEventListener("keyup", (e) => {
+            if (e.code === "Space") { 
+                isSpacebarDown = false; 
+                checkSecret(); 
+                TRACK_CONFIG.forEach(t => {
+                    if (!activeStems.has(t.id)) {
+                        document.getElementById(t.layerId).classList.remove('active');
+                        document.getElementById(t.btnId).classList.remove('active');
+                    }
+                });
+                return; 
+            }
+
+            const track = TRACK_CONFIG.find(t => t.key === e.key);
+            if (track) toggleStem(track.id, false);
+        });
+
+        document.querySelectorAll('.track-button').forEach(el => {
+            el.addEventListener('mousedown', (e) => { e.preventDefault(); toggleStem(el.dataset.id, true); });
+            el.addEventListener('mouseup', (e) => { e.preventDefault(); toggleStem(el.dataset.id, false); });
+            el.addEventListener('mouseleave', (e) => { toggleStem(el.dataset.id, false); });
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); toggleStem(el.dataset.id, true); });
+            el.addEventListener('touchend', (e) => { e.preventDefault(); toggleStem(el.dataset.id, false); });
+        });
+
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("sw.js").then((reg) => {
+                   const statusDiv = document.getElementById("status");
+                   if (reg.active) statusDiv.innerText += " (Offline)";
+                   else if (reg.installing) {
+                        reg.installing.onstatechange = (e) => {
+                            if (e.target.state === "activated") statusDiv.innerText = "Offline Ready.";
+                        };
+                   }
+                });
+            });
+        }
+    </script>
+</body>
+</html>
