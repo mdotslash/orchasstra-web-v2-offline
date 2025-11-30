@@ -18,6 +18,12 @@
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#000000">
 
+    <link rel="preload" as="image" href="assets/stem1_anim.webp">
+    <link rel="preload" as="image" href="assets/twerk.gif">
+    <link rel="preload" as="image" href="assets/twerk2.gif">
+    <link rel="preload" as="image" href="assets/twerk3.gif">
+    <link rel="preload" as="image" href="assets/twerk4.gif">
+    
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -29,17 +35,14 @@
             flex-direction: column; 
             align-items: center; 
             justify-content: space-between; 
-            height: 100dvh; /* Dynamic Height */
+            height: 100dvh; 
             margin: 0;
             padding: 10px;
             padding-bottom: calc(env(safe-area-inset-bottom) + 20px);
             overflow: hidden; 
         }
 
-        /* --- SHARED WIDTH --- */
-        .layout-width {
-            width: min(100%, 50vh);
-        }
+        .layout-width { width: min(100%, 50vh); }
 
         /* --- HEADER --- */
         .header-controls {
@@ -80,6 +83,7 @@
             margin: auto 0;
         }
 
+        /* --- LAYERS --- */
         .layer {
             position: absolute;
             top: 0; left: 0;
@@ -90,25 +94,64 @@
             opacity: 0;   
             transition: opacity 0.2s ease-in-out; 
             pointer-events: none; 
+            
             z-index: 10;
+            will-change: opacity; 
+            transform: translateZ(0); 
         }
 
         .layer.active { opacity: 1; }
 
-        /* --- RESPONSIVE POSITIONS --- */
+        /* --- POSITIONS --- */
         #layer-stem1 { top: 0; left: 0; }
         #layer-stem2 { top: 8%; left: -25%; }
         #layer-stem3 { top: 8%; left: 25%; }
         #layer-stem5 { top: 25%; left: 0; }
-        #layer-stem4 { top: -50%; left: 0; transform: scaleY(-1); z-index: 1; }
+        
+        #layer-stem4 { 
+            top: -50%; 
+            left: 0; 
+            transform: scaleY(-1); 
+            z-index: 1; 
+        }
+        
         #layer-stem6 { top: 50%; left: 0; }
+
+        /* --- PARTY MODE BEARS --- */
+        #party-zone {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100; 
+            overflow: hidden;
+        }
+
+        .bear-wrapper {
+            position: absolute;
+            opacity: 0;
+            will-change: transform, opacity;
+        }
+
+        .bear-wrapper img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        @keyframes bearDance {
+            0% { transform: scale(0.5) translateY(-50px); opacity: 0; }
+            10% { transform: scale(1.1) translateY(0); opacity: 1; } 
+            90% { transform: scale(1) translateY(50px); opacity: 1; } 
+            100% { transform: scale(0.8) translateY(100px); opacity: 0; } 
+        }
 
         @keyframes rainbow { 
             0% { background: #330000; } 50% { background: #000033; } 100% { background: #330033; }
         }
         body.party-mode { animation: rainbow 0.2s infinite alternate; }
 
-        /* --- BOTTOM CONTROLS --- */
+        /* --- CONTROLS --- */
         .controls-wrapper {
             flex-shrink: 0; 
             display: flex;
@@ -164,6 +207,7 @@
 
     <div id="stage" class="layout-width">
         <div id="party-zone"></div>
+
         <img src="assets/stem1_anim.webp" id="layer-stem1" class="layer">
         <img src="assets/stem2_anim.webp" id="layer-stem2" class="layer">
         <img src="assets/stem3_anim.webp" id="layer-stem3" class="layer">
@@ -196,6 +240,9 @@
 
         const activeStems = new Set();
         let isSpacebarDown = false;
+        
+        let partyStartTimeout = null;
+        let partySpawnInterval = null;
 
         const players = new Tone.Players({
             doug:  "assets/doug.wav",
@@ -256,6 +303,51 @@
             checkSecret();
         }
 
+        // --- UPDATED BEAR SPAWNER (4 VARIANTS) ---
+        function spawnBear() {
+            const zone = document.getElementById('party-zone');
+            
+            if (zone.childElementCount > 25) return;
+
+            const wrapper = document.createElement('div');
+            wrapper.classList.add('bear-wrapper');
+
+            const bear = document.createElement('img');
+            
+            // Randomly choose Bear 1, 2, 3, or 4
+            const sources = [
+                "assets/twerk.gif", 
+                "assets/twerk2.gif",
+                "assets/twerk3.gif",
+                "assets/twerk4.gif"
+            ];
+            bear.src = sources[Math.floor(Math.random() * sources.length)];
+            
+            // Randomize Physics
+            const startLeft = Math.random() * 80; 
+            const startTop = Math.random() * 80;  
+            const size = 50 + Math.random() * 100; 
+            const duration = 2 + Math.random() * 2; 
+            
+            const rotation = Math.random() * 360; 
+            const isFlipped = Math.random() > 0.5 ? -1 : 1; 
+
+            // Styles
+            wrapper.style.left = startLeft + "%";
+            wrapper.style.top = startTop + "%";
+            wrapper.style.width = size + "px";
+            wrapper.style.animation = `bearDance ${duration}s ease-in-out forwards`;
+
+            bear.style.transform = `rotate(${rotation}deg) scaleX(${isFlipped})`;
+
+            wrapper.appendChild(bear);
+            zone.appendChild(wrapper);
+
+            setTimeout(() => {
+                if (wrapper.parentNode) wrapper.parentNode.removeChild(wrapper);
+            }, duration * 1000);
+        }
+
         function setSecretState(isActive) {
             const now = Tone.now(); 
             if (isActive) {
@@ -266,12 +358,20 @@
                     secret.volume.linearRampToValueAtTime(-6, now + 3);   
                     secret.volume.linearRampToValueAtTime(0, now + 7);    
                     document.body.classList.add("party-mode");
+
+                    clearTimeout(partyStartTimeout);
+                    partyStartTimeout = setTimeout(() => {
+                        partySpawnInterval = setInterval(spawnBear, 200); 
+                    }, 7000); 
                 }
             } else {
                 secret.volume.cancelScheduledValues(now);
                 secret.volume.setValueAtTime(secret.volume.value, now);
                 secret.volume.linearRampToValueAtTime(-100, now + 0.5);
                 document.body.classList.remove("party-mode");
+
+                clearTimeout(partyStartTimeout);
+                clearInterval(partySpawnInterval);
             }
         }
 
@@ -312,7 +412,6 @@
         window.addEventListener("keydown", (e) => {
             if (e.repeat) return; 
             
-            // DEMO MODE (Spacebar)
             if (e.code === "Space") { 
                 isSpacebarDown = true; 
                 checkSecret(); 

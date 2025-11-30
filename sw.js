@@ -18,6 +18,10 @@ const ASSETS_TO_CACHE = [
   "./assets/stem4_anim.webp",
   "./assets/stem5_anim.webp",
   "./assets/stem6_anim.webp",
+  "./assets/twerk.gif",
+  "./assets/twerk2.gif",
+  "./assets/twerk3.gif",
+  "./assets/twerk4.gif",
   "https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js",
   "https://cdn.jsdelivr.net/npm/webmidi@3.1.6/dist/iife/webmidi.iife.js"
 ];
