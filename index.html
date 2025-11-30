@@ -54,7 +54,23 @@
             min-height: 50px;
         }
 
-        #status { font-size: 0.8rem; color: #666; flex-grow: 1; text-align: left; }
+        #status-container {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px; /* Space between text and bear */
+        }
+
+        #status { font-size: 0.8rem; color: #666; text-align: left; }
+
+        /* The Tiny Header Bear */
+        #status-bear {
+            height: 30px; /* Match button height roughly */
+            width: auto;
+            opacity: 0; /* Hidden by default */
+            transition: opacity 0.3s ease;
+        }
+        #status-bear.visible { opacity: 1; }
 
         .system-btn { 
             padding: 10px 20px; 
@@ -94,7 +110,6 @@
             opacity: 0;   
             transition: opacity 0.2s ease-in-out; 
             pointer-events: none; 
-            
             z-index: 10;
             will-change: opacity; 
             transform: translateZ(0); 
@@ -200,7 +215,11 @@
 <body>
 
     <div class="header-controls layout-width">
-        <div id="status">Loading Assets...</div>
+        <div id="status-container">
+            <div id="status">Loading Assets...</div>
+            <img id="status-bear" src="assets/twerk3.gif">
+        </div>
+        
         <button id="start-btn" class="system-btn" disabled>START 🍑</button>
         <button id="stop-btn" class="system-btn">STOP</button>
     </div>
@@ -303,7 +322,6 @@
             checkSecret();
         }
 
-        // --- UPDATED BEAR SPAWNER (4 VARIANTS) ---
         function spawnBear() {
             const zone = document.getElementById('party-zone');
             
@@ -314,7 +332,6 @@
 
             const bear = document.createElement('img');
             
-            // Randomly choose Bear 1, 2, 3, or 4
             const sources = [
                 "assets/twerk.gif", 
                 "assets/twerk2.gif",
@@ -323,7 +340,6 @@
             ];
             bear.src = sources[Math.floor(Math.random() * sources.length)];
             
-            // Randomize Physics
             const startLeft = Math.random() * 80; 
             const startTop = Math.random() * 80;  
             const size = 50 + Math.random() * 100; 
@@ -332,7 +348,6 @@
             const rotation = Math.random() * 360; 
             const isFlipped = Math.random() > 0.5 ? -1 : 1; 
 
-            // Styles
             wrapper.style.left = startLeft + "%";
             wrapper.style.top = startTop + "%";
             wrapper.style.width = size + "px";
@@ -380,12 +395,17 @@
             else setSecretState(false);
         }
 
+        // --- UPDATED CONTROLS (Status Bear) ---
         document.getElementById("start-btn").addEventListener("click", async () => {
             await Tone.start();
             Tone.Transport.start();
             document.getElementById("start-btn").style.display = "none";
             document.getElementById("stop-btn").style.display = "block";
             document.getElementById("status").innerText = "Playing...";
+            
+            // Show Tiny Bear
+            document.getElementById("status-bear").classList.add("visible");
+
             if (!WebMidi.enabled) WebMidi.enable({ sysex: false }).then(onMidiEnabled);
         });
 
@@ -394,6 +414,9 @@
             document.getElementById("start-btn").style.display = "block";
             document.getElementById("stop-btn").style.display = "none";
             document.getElementById("status").innerText = "Stopped.";
+            
+            // Hide Tiny Bear
+            document.getElementById("status-bear").classList.remove("visible");
         });
 
         function onMidiEnabled() {
